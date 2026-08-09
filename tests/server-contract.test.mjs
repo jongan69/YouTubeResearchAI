@@ -62,6 +62,7 @@ test('web API enforces origin, job ownership, admin auth, and URL policy', {time
     assert.match(created.accessToken, /^[A-Za-z0-9_-]{40,}$/);
 
     assert.equal((await fetch(`${base}/api/jobs/${created.jobId}`)).status, 401);
+    assert.equal((await fetch(`${base}/api/jobs/${created.jobId}/report`)).status, 401);
     assert.equal((await fetch(`${base}/api/jobs/${created.jobId}`, {headers: {Authorization: 'Bearer wrong-token'}})).status, 401);
     assert.equal((await fetch(`${base}/api/jobs/${created.jobId}/stream?token=${created.accessToken}`)).status, 401);
     const owned = await fetch(`${base}/api/jobs/${created.jobId}`, {headers: {Authorization: `Bearer ${created.accessToken}`}});

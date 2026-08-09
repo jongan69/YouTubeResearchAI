@@ -231,8 +231,9 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname.endsWith('/report')) {
       const id = url.pathname.split('/api/jobs/')[1].replace('/report', '');
       const job = queue.get(id);
-      if (!job || !job.result) return json(res, {error: 'Report not found'}, 404);
+      if (!job) return json(res, {error: 'Report not found'}, 404);
       if (!tokenMatches(jobToken(req), job.accessTokenHash)) return json(res, {error: 'Job authorization required'}, 401);
+      if (!job.result) return json(res, {error: 'Report not found'}, 404);
       return json(res, {
         reportMarkdown: job.result.reportMarkdown,
         title: job.result.title,
