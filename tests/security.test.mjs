@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {parseArgs} from '../scripts/lib.mjs';
 import {buildConfig} from '../scripts/ai-config.mjs';
 import {
@@ -61,4 +62,17 @@ test('secret redaction removes provider keys and bearer tokens from errors', () 
   const clean = redactSecrets('failed sk-live-abcdefghijklmnopqrstuvwxyz Authorization: Bearer abcdefghijklmnopqrstuvwxyz123');
   assert.doesNotMatch(clean, /sk-live|abcdefghijklmnopqrstuvwxyz123/);
   assert.match(clean, /REDACTED/);
+});
+
+test('public beta copy requires BYOK and exposes privacy, terms, and support', () => {
+  const home = fs.readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
+  assert.match(home, /Bring your own API key/i);
+  assert.match(home, /held in memory only/i);
+  assert.doesNotMatch(home, /10 free reports|API key — optional|never sent to us/i);
+  for (const route of ['privacy', 'terms', 'support']) {
+    assert.match(home, new RegExp(`href="${route}/"`));
+    assert.ok(fs.existsSync(new URL(`../docs/${route}/index.html`, import.meta.url)));
+  }
+  const privacy = fs.readFileSync(new URL('../docs/privacy/index.html', import.meta.url), 'utf8');
+  assert.match(privacy, /24 hours/i);
 });

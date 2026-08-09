@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>YTResearchAI — Turn Any Video Into a PhD-Grade Research Report</title>
-<meta name="description" content="Free web app. Paste any video URL, get a fully cited research report with peer-reviewed sources.">
+<meta name="description" content="Bring your own AI provider key and turn a supported video into a cited research report with peer-reviewed sources.">
 <meta name="theme-color" content="#04060E">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔬</text></svg>">
 <link rel="canonical" href="https://jongan69.github.io/YouTubeResearchAI/">
 <meta property="og:title" content="YTResearchAI — Turn Any Video Into a PhD-Grade Research Report">
-<meta property="og:description" content="Free open-source tool. Paste any video URL, get a fully cited research report.">
+<meta property="og:description" content="Open-source beta for turning supported videos into cited research reports with your own AI provider key.">
 <meta property="og:image" content="https://raw.githubusercontent.com/jongan69/YouTubeResearchAI/main/imageAssets/youtube-research-ai-social-card.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:type" content="website"><meta property="og:url" content="https://jongan69.github.io/YouTubeResearchAI/">
@@ -55,17 +55,17 @@
   <section class="hero wrap-narrow">
     <div class="chip reveal" style="--d:0ms">
       <span class="chip-dot"></span>
-      Open source · No signup · 10 free reports a day
+      Open source · No signup · Bring your own API key
     </div>
 
     <h1 class="reveal" style="--d:80ms">
-      Turn any video into a
+      Turn a supported video into a
       <span class="shine">PhD-grade research report</span>
     </h1>
 
     <p class="hero-sub reveal" style="--d:160ms">
       Download, transcribe, search the academic literature, verify every claim, and generate a
-      fully cited report — from <strong>1,750+</strong> video sources.
+      fully cited report — with an explicit public-beta source allowlist.
     </p>
 
     <div class="hero-badges reveal" style="--d:240ms">
@@ -88,7 +88,7 @@
             <path d="M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21l1.5-1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
           </svg>
         </span>
-        <input type="url" id="url-input" placeholder="Paste a video URL — YouTube, TikTok, Vimeo…" autocomplete="off" spellcheck="false" autofocus>
+        <input type="url" id="url-input" placeholder="Paste a supported HTTPS video URL — YouTube or Vimeo" autocomplete="off" spellcheck="false" autofocus>
         <kbd class="kbd-hint" id="kbd-hint">↵</kbd>
         <button id="submit-btn" class="btn-primary" type="button">
           <span class="btn-sheen" aria-hidden="true"></span>
@@ -147,8 +147,8 @@
             <span class="key-icon" aria-hidden="true">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="8" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/><path d="M12 12h9M17 12v3.5M20 12v2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
             </span>
-            <input type="password" id="api-key-input" placeholder="OpenAI or Anthropic API key — optional" autocomplete="off">
-            <span class="key-note">Stored locally, never sent to us</span>
+            <input type="password" id="api-key-input" placeholder="OpenAI or Anthropic API key — required" autocomplete="off">
+            <span class="key-note">Sent over HTTPS for this job; held in memory only</span>
           </div>
         </div>
       </div>
@@ -226,7 +226,7 @@
     </div>
     <div class="pipe reveal">
       <div class="pipe-track" aria-hidden="true"><span class="pipe-pulse"></span></div>
-      <div class="pipe-item" style="--d:0ms"><span class="pipe-dot"></span><b>Download</b><i>1,750+ sites</i></div>
+      <div class="pipe-item" style="--d:0ms"><span class="pipe-dot"></span><b>Download</b><i>allowlisted hosts</i></div>
       <div class="pipe-item" style="--d:90ms"><span class="pipe-dot"></span><b>Transcribe</b><i>Whisper</i></div>
       <div class="pipe-item" style="--d:180ms"><span class="pipe-dot"></span><b>Research</b><i>4 databases</i></div>
       <div class="pipe-item" style="--d:270ms"><span class="pipe-dot"></span><b>Verify</b><i>Claim by claim</i></div>
@@ -237,13 +237,13 @@
   <!-- ═══════════ STATS ═══════════ -->
   <section class="wrap">
     <div class="stats glass reveal">
-      <div class="stat"><em data-count="1750" data-suffix="+">0</em><span>Video sources</span></div>
+      <div class="stat"><em data-count="3">0</em><span>Source groups</span></div>
       <div class="stat-div" aria-hidden="true"></div>
       <div class="stat"><em data-count="4">0</em><span>Academic databases</span></div>
       <div class="stat-div" aria-hidden="true"></div>
       <div class="stat"><em data-count="5">0</em><span>Domain profiles</span></div>
       <div class="stat-div" aria-hidden="true"></div>
-      <div class="stat"><em data-count="0" data-prefix="$">0</em><span>To operate</span></div>
+      <div class="stat"><em data-count="24" data-suffix="h">0</em><span>Result retention</span></div>
     </div>
   </section>
 
@@ -291,7 +291,7 @@
   <section class="wrap-narrow">
     <div class="glass cta reveal">
       <h3>Ready when you are</h3>
-      <p>Paste a link and watch the pipeline run. No account, no credit card.</p>
+      <p>Paste a supported link and use your own provider key. No account is required.</p>
       <button class="btn-primary" id="cta-btn" type="button"><span class="btn-sheen" aria-hidden="true"></span><span class="btn-label">Start a report</span>
         <svg class="btn-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
@@ -301,6 +301,9 @@
   <footer class="footer wrap">
     <div class="footer-brand"><span class="brand-mark small"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3v6.5M12 9.5l-5.2 8.2A2 2 0 0 0 8.5 21h7a2 2 0 0 0 1.7-3.3L12 9.5Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 3h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span> YTResearchAI</div>
     <div class="footer-links">
+      <a href="privacy/">Privacy</a>
+      <a href="terms/">Terms</a>
+      <a href="support/">Support</a>
       <a href="https://github.com/jongan69/YouTubeResearchAI">GitHub</a>
       <a href="https://github.com/jongan69/YouTubeResearchAI#readme">Docs</a>
       <span>MIT licensed</span>
