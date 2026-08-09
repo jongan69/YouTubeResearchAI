@@ -23,6 +23,7 @@ test('provider selection honors the CLI before the environment', () => {
 
 test('public beta accepts allowlisted videos and rejects SSRF destinations', () => {
   assert.equal(validateVideoUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ').ok, true);
+  assert.equal(validateVideoUrl('https://media.w3.org/2010/05/sintel/trailer.mp4').ok, true);
   for (const url of [
     'http://www.youtube.com/watch?v=x',
     'https://localhost/video',

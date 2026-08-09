@@ -4,6 +4,7 @@ import net from 'node:net';
 export const DEFAULT_VIDEO_HOSTS = [
   'youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be',
   'vimeo.com', 'www.vimeo.com', 'player.vimeo.com',
+  'media.w3.org',
 ];
 
 export const parseAllowedHosts = (value = process.env.ALLOWED_VIDEO_HOSTS) =>
