@@ -46,8 +46,8 @@ if [ ! -f ".env" ]; then
   echo "   nano /home/ubuntu/YouTubeResearchAI/.env"
   echo ""
   echo "   Required: OPENAI_API_KEY=sk-..."
-  echo "   Optional: OPERATOR_OPENAI_KEY=sk-... (for free tier)"
-  echo "             FREE_TIER_DAILY_LIMIT=10"
+  echo "   Web beta: ALLOWED_ORIGINS=https://jongan69.github.io"
+  echo "             ADMIN_TOKEN=<high-entropy-operator-token>"
 fi
 
 # ---- systemd service ----

@@ -6,7 +6,9 @@
   "scripts": {
     "process": "node scripts/process-links.mjs",
     "research": "node scripts/process-links.mjs",
-    "doctor": "node scripts/doctor.mjs"
+    "doctor": "node scripts/doctor.mjs",
+    "test": "node --test",
+    "check": "npm test && node --check scripts/web/server.mjs && node --check docs/js/app.mjs && node --check web/js/app.mjs && bash -n scripts/deploy/oracle-provision.sh"
   },
   "dependencies": {
     "dotenv": "16.4.7",

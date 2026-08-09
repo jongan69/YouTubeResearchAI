@@ -14,30 +14,46 @@ const API = (() => {
       return r.json();
     },
 
-    async getJob(id) {
-      const r = await fetch(`${base}/api/jobs/${id}`);
+    async getJob(id, token) {
+      const r = await fetch(`${base}/api/jobs/${id}`, {headers: {'Authorization': `Bearer ${token}`}});
       return r.json();
     },
 
-    streamJob(id, onProgress, onComplete, onError) {
-      const es = new EventSource(`${base}/api/jobs/${id}/stream`);
-      es.addEventListener('progress', (e) => {
-        try { onProgress(JSON.parse(e.data)); } catch {}
+    streamJob(id, token, onProgress, onComplete, onError) {
+      const controller = new AbortController();
+      (async () => {
+        const response = await fetch(`${base}/api/jobs/${id}/stream`, {
+          headers: {'Authorization': `Bearer ${token}`},
+          signal: controller.signal,
+        });
+        if (!response.ok || !response.body) throw new Error(`SSE HTTP ${response.status}`);
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const {done, value} = await reader.read();
+          buffer += decoder.decode(value || new Uint8Array(), {stream: !done});
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() || '';
+          for (const frame of frames) {
+            const event = frame.match(/^event:\s*(.+)$/m)?.[1];
+            const data = frame.match(/^data:\s*(.+)$/m)?.[1];
+            if (!event || !data) continue;
+            const parsed = JSON.parse(data);
+            if (event === 'progress') onProgress(parsed);
+            else if (event === 'complete') { onComplete(parsed); controller.abort(); return; }
+            else if (event === 'error') { onError(parsed); controller.abort(); return; }
+          }
+          if (done) break;
+        }
+      })().catch((error) => {
+        if (error.name !== 'AbortError') onError({message: 'SSE connection failed'});
       });
-      es.addEventListener('complete', (e) => {
-        try { onComplete(JSON.parse(e.data)); } catch {}
-        es.close();
-      });
-      es.addEventListener('error', (e) => {
-        try { const d = JSON.parse(e.data); onError(d); } catch { onError({message: 'Connection lost'}); }
-        es.close();
-      });
-      es.onerror = () => { onError({message: 'SSE connection failed'}); es.close(); };
-      return es;
+      return {close: () => controller.abort()};
     },
 
-    async getReport(id) {
-      const r = await fetch(`${base}/api/jobs/${id}/report`);
+    async getReport(id, token) {
+      const r = await fetch(`${base}/api/jobs/${id}/report`, {headers: {'Authorization': `Bearer ${token}`}});
       return r.json();
     },
 
@@ -50,21 +66,16 @@ const API = (() => {
       return r.json();
     },
 
-    async getRecentJobs() {
-      try {
-        const r = await fetch(`${base}/api/jobs`);
-        const data = await r.json();
-        return Array.isArray(data) ? data : [];
-      } catch { return []; }
-    },
+    async getRecentJobs() { return []; },
   };
 })();
 
 // ---- State ----------------------------------------------------------------
 
 const state = {
-  apiKey: localStorage.getItem('ytresearch_api_key') || '',
+  apiKey: '',
   currentJobId: null,
+  currentJobToken: null,
   eventSource: null,
 };
 
@@ -285,12 +296,6 @@ const init = async () => {
   const optionsRow = $('#options-row');
   const keyHint = $('#key-hint');
 
-  // Restore saved API key
-  if (state.apiKey) {
-    apiInput.value = state.apiKey;
-    keyHint.textContent = '🔑 Saved key';
-  }
-
   // Validate key on input
   let keyTimeout;
   apiInput.addEventListener('input', () => {
@@ -298,13 +303,12 @@ const init = async () => {
     keyTimeout = setTimeout(async () => {
       const key = apiInput.value.trim();
       if (!key || key.length < 10) { keyHint.textContent = ''; return; }
-      if (key === state.apiKey) { keyHint.textContent = '🔑 Saved key'; return; }
+      if (key === state.apiKey) { keyHint.textContent = '🔑 Active for this tab'; return; }
       keyHint.textContent = '⏳ Validating…';
       const v = await API.validateKey(key);
       if (v.valid) {
         state.apiKey = key;
-        localStorage.setItem('ytresearch_api_key', key);
-        keyHint.textContent = `✅ Valid (${v.provider})`;
+        keyHint.textContent = `✅ Valid (${v.provider}) · kept in memory only`;
       } else {
         keyHint.textContent = '❌ Invalid key';
       }
@@ -343,20 +347,16 @@ const init = async () => {
       const r = await API.submitJob({url, options, apiKey: key});
 
       if (r.error) {
-        if (r.freeTier) {
-          const ft = r.freeTier;
-          setFormMsg(`Free tier: ${ft.remaining}/${ft.limit} reports remaining today (resets at midnight UTC). Add your API key above for unlimited runs.`);
-        } else {
-          showError(r.error);
-        }
+        showError(r.error);
         setSubmitState(false);
         hide($('#progress-section'));
         return;
       }
 
       state.currentJobId = r.jobId;
+      state.currentJobToken = r.accessToken;
       setFormMsg('');
-      streamProgress(r.jobId);
+      streamProgress(r.jobId, r.accessToken);
     } catch (err) {
       showError(err.message || 'Failed to submit job');
       setSubmitState(false);
@@ -391,10 +391,10 @@ const setProgress = ({stage, progress, message}) => {
   });
 };
 
-const streamProgress = (jobId) => {
+const streamProgress = (jobId, accessToken = state.currentJobToken) => {
   if (state.eventSource) state.eventSource.close();
 
-  state.eventSource = API.streamJob(jobId,
+  state.eventSource = API.streamJob(jobId, accessToken,
     (data) => {
       setProgress({
         stage: data.stage || data.message || 'Processing…',
@@ -438,7 +438,8 @@ const showReport = (result) => {
   const copyLabel = copyBtn.innerHTML;
   copyBtn.onclick = async () => {
     try {
-      await navigator.clipboard.writeText(`${location.origin}${location.pathname}?job=${state.currentJobId}`);
+      const params = new URLSearchParams({job: state.currentJobId, token: state.currentJobToken});
+      await navigator.clipboard.writeText(`${location.origin}${location.pathname}#${params}`);
       copyBtn.classList.add('done');
       copyBtn.textContent = 'Copied';
       toast('Share link copied to clipboard');
@@ -469,7 +470,7 @@ const resetForm = () => {
   $('#url-input').focus();
   if (state.eventSource) { state.eventSource.close(); state.eventSource = null; }
   // Clear share link from URL
-  if (location.search.includes('job=')) {
+  if (location.hash.includes('job=')) {
     history.replaceState(null, '', location.pathname);
   }
   loadRecentJobs();
@@ -510,18 +511,22 @@ const downloadFile = (filename, content, mime) => {
 
 const slugify = (s) => (s || 'report').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 
-// Share link: load job from ?job=ID parameter
+// Share credentials live in the URL fragment, which is not sent to servers.
 const loadSharedJob = async () => {
-  const params = new URLSearchParams(location.search);
+  const params = new URLSearchParams(location.hash.replace(/^#/, ''));
   const jobId = params.get('job');
-  if (!jobId) return;
+  const accessToken = params.get('token');
+  if (!jobId || !accessToken) return;
 
   show($('#progress-section'));
   setProgress({stage: 'Loading shared report…', progress: 0, message: `Job: ${jobId}`});
 
   try {
-    const job = await API.getJob(jobId);
+    const job = await API.getJob(jobId, accessToken);
     if (job.error) { hide($('#progress-section')); showError('Report not found. It may have expired or the link is invalid.'); return; }
+
+    state.currentJobId = jobId;
+    state.currentJobToken = accessToken;
 
     if (job.status === 'complete' && job.result) {
       hide($('#progress-section'));
@@ -537,15 +542,14 @@ const loadSharedJob = async () => {
     }
 
     // Job still running — stream progress
-    state.currentJobId = jobId;
     setSubmitState(true);
-    streamProgress(jobId);
+    streamProgress(jobId, accessToken);
   } catch {
     showError('Could not load the shared report. The link may have expired.');
   }
 };
 
-// Boot — paint the page first, then resolve any ?job= share link
+// Boot — paint the page first, then resolve any protected share fragment
 initAmbientUI();
 initSegmented();
 loadSharedJob().then(() => init());

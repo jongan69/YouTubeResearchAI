@@ -271,6 +271,9 @@ All four AI providers are supported with feature parity where the provider allow
 | `ANTHROPIC_API_KEY` | For Anthropic | Anthropic API key |
 | `GOOGLE_API_KEY` | For Google | Google Gemini API key |
 | `SEMANTIC_SCHOLAR_API_KEY` | No (optional) | Raises rate limit from 100 to 1000 req/5min |
+| `ALLOWED_ORIGINS` | Web beta | Exact comma-separated browser origins; defaults to the GitHub Pages frontend |
+| `ALLOWED_VIDEO_HOSTS` | Web beta | Explicit supported public video hosts |
+| `ADMIN_TOKEN` | Operator only | High-entropy token for the otherwise-disabled job list |
 | `RESEARCH_MAILTO` | No (recommended) | CrossRef polite pool identification |
 | `CITATION_STYLE` | No (default: `apa`) | Citation formatting style |
 

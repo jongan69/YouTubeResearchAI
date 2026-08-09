@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import telemetry from './telemetry.mjs';
+import {publicJob, redactSecrets} from './security.mjs';
 
 const JOB_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const STORE_PATH = process.env.JOB_STORE_PATH || path.join(os.tmpdir(), 'ytresearch-jobs.json');
@@ -72,13 +73,14 @@ export class JobQueue extends EventEmitter {
   }
 
   /** Submit a job. Returns the job object immediately. */
-  submit({url, options = {}, apiKey}) {
+  submit({url, options = {}, apiKey, accessTokenHash}) {
     const id = randomUUID();
     const job = {
       id,
       url,
       options,
       apiKey,
+      accessTokenHash,
       status: 'queued',
       stage: null,
       progress: 0,
@@ -131,7 +133,7 @@ export class JobQueue extends EventEmitter {
 
   /** Get all jobs (for recent jobs list). Strips sensitive fields. */
   getAll() {
-    return [...this._jobs.values()].map(({_events, apiKey, errorStack, ...rest}) => rest);
+    return [...this._jobs.values()].map(publicJob);
   }
 
   /** Stop the queue, save state, and clean up. */
@@ -194,8 +196,8 @@ export class JobQueue extends EventEmitter {
     } catch (err) {
       job.status = 'failed';
       job.completedAt = new Date().toISOString();
-      job.error = err.message ?? String(err);
-      job.errorStack = err.stack?.split('\n').slice(0, 8).join('\n');
+      job.error = redactSecrets(err.message ?? String(err));
+      job.errorStack = redactSecrets(err.stack?.split('\n').slice(0, 8).join('\n'));
       const durationMs = Date.now() - new Date(job.createdAt).getTime();
       console.error(JSON.stringify({
         ts: new Date().toISOString(), level: 'error', event: 'job-failed',
@@ -208,6 +210,9 @@ export class JobQueue extends EventEmitter {
       this._emitJobEvent(job, {type: 'error', message: job.error, stage: job.stage});
       this._saveToDisk();
     } finally {
+      // BYOK credentials are process-memory-only and discarded immediately
+      // after the provider work settles.
+      job.apiKey = undefined;
       // Clean up temp dir
       try { fs.rmSync(path.join(this._tempDir, `ytresearch-${job.id}`), {recursive: true, force: true}); } catch {}
     }

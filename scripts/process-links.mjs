@@ -271,7 +271,7 @@ const transcribeVideo = async ({videoPath,prompt}) => {
   try {
     const dur = await probeDurationSeconds(audioPath);
     console.log(`Prepared audio: ${(fs.statSync(audioPath).size/1024/1024).toFixed(1)} MB, ${dur.toFixed(1)}s`);
-    if (dur <= chunkSeconds) return transcribeAudioFile({audioPath,prompt});
+    if (dur <= chunkSeconds) return await transcribeAudioFile({audioPath,prompt});
     const parts = []; const cc = Math.ceil(dur/chunkSeconds);
     console.log(`Audio is ${dur.toFixed(1)}s; splitting into ${cc} chunks.`);
     for (let i=0;i<cc;i++) {

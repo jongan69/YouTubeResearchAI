@@ -5,6 +5,8 @@
 
 COMPARTMENT="ocid1.tenancy.oc1..aaaaaaaa2xuhyixsgspdmdgx64xiev5jatafsxnka62mo4kmhib4fya3ynqa"
 STATE_FILE="/tmp/oci-instance-state.json"
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+ENV_FILE="${YTRESEARCH_ENV_FILE:-$(cd "$SCRIPT_DIR/../.." && pwd)/.env}"
 RETRY_DELAY=180
 
 # Regions and their ADs: region|ad1,ad2,ad3
@@ -138,6 +140,19 @@ try_launch() {
     echo "=============================================="
     echo "$RESULT" | python3 -m json.tool 2>/dev/null || echo "$RESULT"
     echo "$RESULT" > "$STATE_FILE"
+
+    # Extract values and write to project .env
+    INSTANCE_IP=$(echo "$RESULT" | python3 -c "import sys,json; print(json.load(sys.stdin)['IP'])")
+    INSTANCE_ID=$(echo "$RESULT" | python3 -c "import sys,json; print(json.load(sys.stdin)['ID'])")
+    echo "" >> "$ENV_FILE"
+    echo "# Oracle Cloud VM — provisioned $(date -u +"%Y-%m-%dT%H:%M:%SZ")" >> "$ENV_FILE"
+    echo "ORACLE_VM_IP=$INSTANCE_IP" >> "$ENV_FILE"
+    echo "ORACLE_VM_ID=$INSTANCE_ID" >> "$ENV_FILE"
+    echo "ORACLE_VM_REGION=$REGION" >> "$ENV_FILE"
+    echo "SSH_COMMAND=ssh -i ~/.ssh/id_ed25519 ubuntu@$INSTANCE_IP" >> "$ENV_FILE"
+    echo ""
+    echo "  ✅ Written to $ENV_FILE"
+    echo "  SSH: ssh -i ~/.ssh/id_ed25519 ubuntu@$INSTANCE_IP"
     exit 0
   fi
   return 1

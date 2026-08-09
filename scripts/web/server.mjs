@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Express web server for the YTResearchAI web app.
 // Start: node scripts/web/server.mjs
-// Env:  PORT=3000, OPERATOR_OPENAI_KEY=sk-..., FREE_TIER_DAILY_LIMIT=10
+// Env: PORT=3000, ALLOWED_ORIGINS=https://jongan69.github.io, ADMIN_TOKEN=...
 
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
@@ -9,12 +9,16 @@ import {loadEnv} from '../lib.mjs';
 import {runPipeline} from '../pipeline.mjs';
 import {JobQueue} from './job-queue.mjs';
 import telemetry from './telemetry.mjs';
+import {
+  bearerToken, hashToken, jobToken, publicJob, randomAccessToken,
+  tokenMatches, validateVideoUrl,
+} from './security.mjs';
 
 loadEnv();
 
 const PORT = process.env.PORT || 3000;
-const FREE_TIER_LIMIT = Number(process.env.FREE_TIER_DAILY_LIMIT ?? 10);
-const OPERATOR_KEY = process.env.OPERATOR_OPENAI_KEY;
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || null;
+const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS || 'https://jongan69.github.io').split(',').map((value) => value.trim()).filter(Boolean));
 const MAX_BODY_SIZE = 1_048_576; // 1 MB
 const MAX_QUEUE_SIZE = 100;
 const MAX_URL_LENGTH = 2048;
@@ -47,27 +51,6 @@ setInterval(() => {
   for (const [ip, b] of rateBuckets) { if (b.resetAt < cutoff) rateBuckets.delete(ip); }
 }, 60 * 60_000);
 
-// ---- Free tier tracking ----------------------------------------------------
-
-const freeTierCounts = new Map();
-const isWithinFreeLimit = (ip) => {
-  const today = new Date().toISOString().slice(0, 10);
-  const key = `${ip}:${today}`;
-  return (freeTierCounts.get(key) ?? 0) < FREE_TIER_LIMIT;
-};
-const incrementFreeTier = (ip) => {
-  const today = new Date().toISOString().slice(0, 10);
-  const key = `${ip}:${today}`;
-  freeTierCounts.set(key, (freeTierCounts.get(key) ?? 0) + 1);
-};
-// Daily cleanup
-setInterval(() => {
-  const today = new Date().toISOString().slice(0, 10);
-  for (const key of freeTierCounts.keys()) {
-    if (!key.endsWith(`:${today}`)) freeTierCounts.delete(key);
-  }
-}, 60 * 60 * 1000);
-
 // ---- Helpers ---------------------------------------------------------------
 
 /** Extract real client IP — on Cloud Run the real IP is the LAST in x-forwarded-for */
@@ -82,25 +65,15 @@ const getClientIP = (req) => {
   return req.socket.remoteAddress || 'unknown';
 };
 
-/** Validate a video URL — must be http/https with a host */
-const isValidUrl = (s) => {
-  if (typeof s !== 'string' || s.length > MAX_URL_LENGTH) return false;
-  try {
-    const u = new URL(s);
-    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.length > 0;
-  } catch { return false; }
-};
-
 // ---- Job queue -------------------------------------------------------------
 
-const queue = new JobQueue({concurrency: 2, pipeline: runPipeline});
+const queue = new JobQueue({concurrency: Number(process.env.QUEUE_CONCURRENCY ?? 2), pipeline: runPipeline});
 
 // ---- Simple HTTP router (zero dependencies) --------------------------------
 
 const securityHeaders = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-API-Key',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-API-Key',
   'Access-Control-Max-Age': '86400',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -126,22 +99,25 @@ const parseBody = async (req) => {
 };
 
 const resolveApiKey = (body, headers, ip) => {
-  // 1. User-provided key
+  // BYOK only. An in-memory, per-instance operator quota is not durable enough
+  // for a public Cloud Run free tier and is deliberately disabled.
   if (headers['x-api-key']) return headers['x-api-key'];
   if (body?.apiKey) return body.apiKey;
-
-  // 2. Operator free tier
-  if (OPERATOR_KEY && isWithinFreeLimit(ip)) {
-    incrementFreeTier(ip);
-    return OPERATOR_KEY;
-  }
-
   return null;
 };
 
 // ---- Routes -----------------------------------------------------------------
 
 const server = createServer(async (req, res) => {
+  const origin = req.headers.origin;
+  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+    return json(res, {error: 'Origin not allowed'}, 403);
+  }
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+
   // CORS preflight
   if (req.method === 'OPTIONS') {
     res.writeHead(204, securityHeaders);
@@ -179,6 +155,9 @@ const server = createServer(async (req, res) => {
 
     // GET /api/jobs
     if (req.method === 'GET' && url.pathname === '/api/jobs') {
+      if (!ADMIN_TOKEN || !tokenMatches(bearerToken(req), hashToken(ADMIN_TOKEN))) {
+        return json(res, {error: 'Admin authorization required'}, 401);
+      }
       return json(res, queue.getAll().slice(0, 50));
     }
 
@@ -187,8 +166,8 @@ const server = createServer(async (req, res) => {
       const id = url.pathname.split('/api/jobs/')[1];
       const job = queue.get(id);
       if (!job) return json(res, {error: 'Job not found'}, 404);
-      const {_events, apiKey, errorStack, ...jobData} = job;
-      return json(res, jobData);
+      if (!tokenMatches(jobToken(req), job.accessTokenHash)) return json(res, {error: 'Job authorization required'}, 401);
+      return json(res, publicJob(job));
     }
 
     // GET /api/jobs/:id/stream (SSE)
@@ -197,6 +176,11 @@ const server = createServer(async (req, res) => {
       const job = queue.get(id);
       if (!job) {
         res.writeHead(404, securityHeaders);
+        res.end();
+        return;
+      }
+      if (!tokenMatches(jobToken(req), job.accessTokenHash)) {
+        res.writeHead(401, securityHeaders);
         res.end();
         return;
       }
@@ -248,6 +232,7 @@ const server = createServer(async (req, res) => {
       const id = url.pathname.split('/api/jobs/')[1].replace('/report', '');
       const job = queue.get(id);
       if (!job || !job.result) return json(res, {error: 'Report not found'}, 404);
+      if (!tokenMatches(jobToken(req), job.accessTokenHash)) return json(res, {error: 'Job authorization required'}, 401);
       return json(res, {
         reportMarkdown: job.result.reportMarkdown,
         title: job.result.title,
@@ -268,17 +253,14 @@ const server = createServer(async (req, res) => {
       const apiKey = resolveApiKey(body, req.headers, ip);
 
       if (!apiKey) {
-        const today = new Date().toISOString().slice(0,10);
-        const used = freeTierCounts.get(`${ip}:${today}`) ?? 0;
-        const remaining = OPERATOR_KEY ? Math.max(0, FREE_TIER_LIMIT - used) : 0;
         return json(res, {
           error: 'API key required. Provide your OpenAI/Anthropic key in the X-API-Key header or apiKey field.',
-          freeTier: {used, limit: FREE_TIER_LIMIT, remaining, resetsAt: `${today}T23:59:59Z`},
         }, 402);
       }
 
-      if (!body.url || !isValidUrl(body.url)) {
-        return json(res, {error: 'A valid http/https video URL is required'}, 400);
+      const validatedUrl = validateVideoUrl(body.url, {maxLength: MAX_URL_LENGTH});
+      if (!validatedUrl.ok) {
+        return json(res, {error: validatedUrl.error}, 400);
       }
 
       // Queue size limit
@@ -287,14 +269,16 @@ const server = createServer(async (req, res) => {
         return json(res, {error: 'Server busy — too many jobs queued. Try again later.'}, 503);
       }
 
+      const accessToken = randomAccessToken();
       const job = queue.submit({
-        url: body.url,
+        url: validatedUrl.url,
         options: body.options ?? {research: true},
-        apiKey: apiKey === OPERATOR_KEY ? undefined : apiKey, // Don't pass operator key as override
+        apiKey,
+        accessTokenHash: hashToken(accessToken),
       });
 
       res.setHeader('X-Job-Id', job.id);
-      return json(res, {jobId: job.id, status: job.status}, 202);
+      return json(res, {jobId: job.id, accessToken, status: job.status}, 202);
     }
 
     // POST /api/validate-key
@@ -351,13 +335,12 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(JSON.stringify({
     ts: new Date().toISOString(), level: 'info', event: 'startup',
-    port: PORT, freeTierLimit: FREE_TIER_LIMIT,
-    freeTierEnabled: Boolean(OPERATOR_KEY),
+    port: PORT, freeTierEnabled: false,
     maxQueueSize: MAX_QUEUE_SIZE,
     ratePerSec: RATE_LIMITS.perSecond, ratePerMin: RATE_LIMITS.perMinute,
     nodeVersion: process.version, platform: process.platform,
   }));
-  telemetry.init({ freeTierLimit: FREE_TIER_LIMIT, maxQueueSize: MAX_QUEUE_SIZE });
+  telemetry.init({ freeTierLimit: 0, maxQueueSize: MAX_QUEUE_SIZE });
 });
 
 // ---- Graceful shutdown ---------------------------------------------------
