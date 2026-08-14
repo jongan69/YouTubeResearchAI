@@ -378,11 +378,17 @@ const NAMED_HTML_ENTITIES = new Map([
   ['apos', "'"],
 ]);
 
-const decodeHtmlEntities = (text) =>
-  text.replace(/&(amp|lt|gt|quot|apos|#39|#\d+);/g, (entity, name) => {
+export const decodeHtmlEntities = (text) =>
+  text.replace(/&(amp|lt|gt|quot|apos|#(?:\d+|[xX][0-9a-fA-F]+));/g, (entity, name) => {
     if (name.startsWith('#')) {
-      const codePoint = Number(name.slice(1));
-      return Number.isSafeInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+      const isHex = name[1] === 'x' || name[1] === 'X';
+      const codePoint = isHex
+        ? Number.parseInt(name.slice(2), 16)
+        : Number(name.slice(1));
+      return Number.isSafeInteger(codePoint) &&
+        codePoint >= 0 &&
+        codePoint <= 0x10ffff &&
+        (codePoint < 0xd800 || codePoint > 0xdfff)
         ? String.fromCodePoint(codePoint)
         : entity;
     }
