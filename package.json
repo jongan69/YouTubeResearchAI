@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.3.14",
   "scripts": {
     "process": "node scripts/process-links.mjs",
     "research": "node scripts/process-links.mjs",
     "doctor": "node scripts/doctor.mjs",
     "test": "node --test",
-    "check": "npm test && node --check scripts/web/server.mjs && node --check docs/js/app.mjs && node --check web/js/app.mjs && bash -n scripts/deploy/oracle-provision.sh"
+    "check": "bun run test && node --check scripts/web/server.mjs && node --check docs/js/app.mjs && node --check web/js/app.mjs && bash -n scripts/deploy/oracle-provision.sh"
   },
   "dependencies": {
     "dotenv": "16.4.7",

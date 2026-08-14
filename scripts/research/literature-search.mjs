@@ -370,12 +370,27 @@ const deduplicateResults = (results) => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const decodeHtmlEntities = (text) =>
-  text
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)));
+const NAMED_HTML_ENTITIES = new Map([
+  ['amp', '&'],
+  ['lt', '<'],
+  ['gt', '>'],
+  ['quot', '"'],
+  ['apos', "'"],
+]);
+
+export const decodeHtmlEntities = (text) =>
+  text.replace(/&(amp|lt|gt|quot|apos|#(?:\d+|[xX][0-9a-fA-F]+));/g, (entity, name) => {
+    if (name.startsWith('#')) {
+      const isHex = name[1] === 'x' || name[1] === 'X';
+      const codePoint = isHex
+        ? Number.parseInt(name.slice(2), 16)
+        : Number(name.slice(1));
+      return Number.isSafeInteger(codePoint) &&
+        codePoint >= 0 &&
+        codePoint <= 0x10ffff &&
+        (codePoint < 0xd800 || codePoint > 0xdfff)
+        ? String.fromCodePoint(codePoint)
+        : entity;
+    }
+    return NAMED_HTML_ENTITIES.get(name) ?? entity;
+  });
