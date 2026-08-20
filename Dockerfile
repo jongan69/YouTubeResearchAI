@@ -6,11 +6,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && pip3 install --no-cache-dir yt-dlp --break-system-packages \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
+# Install Bun (for dependency install and runtime scripts)
+ENV BUN_INSTALL=/root/.bun
+RUN curl -fsSL https://bun.sh/install | BUN_INSTALL=$BUN_INSTALL bash \
+    && ln -s "$BUN_INSTALL/bin/bun" /usr/local/bin/bun
+
 WORKDIR /app
 
-# Install Node deps
-COPY package.json package-lock.json ./
-RUN npm install --production
+# Install Node deps (Bun)
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
 
 # Copy app code
 COPY scripts/ ./scripts/
