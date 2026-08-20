@@ -5,6 +5,7 @@ export const DEFAULT_VIDEO_HOSTS = [
   'youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be',
   'vimeo.com', 'www.vimeo.com', 'player.vimeo.com',
   'media.w3.org',
+  'x.com', 'www.x.com', 'twitter.com', 'www.twitter.com',
 ];
 
 export const parseAllowedHosts = (value = process.env.ALLOWED_VIDEO_HOSTS) =>

@@ -172,7 +172,7 @@ export async function runPipeline({url, options = {}, apiKey, tempDir, onProgres
 
   // Stage 3: Domain detection
   onProgress('analyze', 60, 'Detecting research domain...');
-  const domain = config.domain ? getDomain(config.domain) : detectDomain(timestamped);
+  let domain = config.domain ? getDomain(config.domain) : detectDomain(timestamped);
   if (!domain) domain = {name:'General',reportSystemPrompt:'',evidenceSystemPrompt:'',queryPlannerPrompt:'',evaluationRubric:''};
 
   // Stage 4: Research (literature search + citations)
